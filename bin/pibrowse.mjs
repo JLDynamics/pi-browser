@@ -37,8 +37,14 @@ for (let i = 0; i < argv.length; i++) {
 }
 
 function exit(reply) {
-  console.log(JSON.stringify(reply, null, flags.json ? 1 : 0));
-  process.exit(reply.error ? 1 : 0);
+  // Exit from the write callback, not straight after it: when stdout is a pipe
+  // (a program reading this, not a terminal) a large reply — a `capture` is
+  // ~150 KB — is still queued, and process.exit() would drop everything past
+  // the 64 KB pipe buffer.
+  process.stdout.write(
+    JSON.stringify(reply, null, flags.json ? 1 : 0) + "\n",
+    () => process.exit(reply.error ? 1 : 0),
+  );
 }
 
 async function readStdin() {
