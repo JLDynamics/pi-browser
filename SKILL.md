@@ -67,7 +67,10 @@ Full field types: `lib/protocol.json`. Every native op accepts `timeout` in seco
 | `upload` | `ref`, `paths`: absolute readable regular files; click and supply chooser |
 | `files` | `paths`: answer pending chooser; empty list cancels |
 | `downloads` | list records, or set `enabled?`, absolute `directory?` |
-| `geometry`, `ping` | debugging; ping reports pid/version |
+| `window` | `action`: expand, restore, toggle, place (`corner`), float/toolbar (`enabled`), dismissError |
+| `openExternal` | opens current HTTP/HTTPS URL in default browser; `preview:true` validates without opening |
+| `copyURL` | writes current URL to the system clipboard |
+| `geometry`, `ping` | geometry includes window/restore/screen frames and chrome state; ping reports pid/version |
 | `quit` | global process shutdown; closes every page |
 
 ## Rules for acting
@@ -88,6 +91,32 @@ Full field types: `lib/protocol.json`. Every native op accepts `timeout` in seco
   absent; URL is exact; text is a substring of the selected element or body.
   Predicate is a JS function/expression with promises awaited. Without conditions,
   wait only watches loading, not SPA/network readiness. `state` requires selector.
+
+## Window UI
+
+Cards provide a clickable/draggable title, status/attention button, expand/restore,
+overflow menu and Hide. **⌘L** reveals the address row; **Escape** leaves editing,
+**⌘[ / ⌘]** navigate, **⌘R** reloads/stops, **⇧⌘F** expands/restores, and **⌘W**
+hides. Address entry is HTTP/HTTPS only. The optional toolbar has navigation and
+external-open controls; an error banner provides Retry/dismissal.
+
+The overflow menu exposes URL copy/external open, size/corner placement,
+always-on-top, handoff, page switching and a confirmed destructive Close Page.
+A menu-bar page switcher recovers hidden windows even when no card is shown.
+Human navigation requires finishing active work and releasing agent control;
+window presentation does not silently acquire it. Attention opens pending dialog
+or file-selection UI. External opening does not transfer login cookies and asks
+the human to confirm when launched from the UI. An explicit protocol call opens
+directly, so do not call it without task authorization.
+
+`window` operations accept `page`/`owner` as usual. Corner names are `top-left`,
+`top-right`, `bottom-left`, `bottom-right`. Expand/restore preserves the configured
+page viewport and remembers the previous frame; float/toolbar change presentation
+only. Window controls can run while JS is pending, but return `busy` during native
+input to avoid moving its target. Hide/show and read-only controls stay responsive.
+Preferences save normal frame, toolbar and floating state only—never previous URLs
+or ownership. Conventional viewport sizes avoid fractional WebKit layout drift;
+unusual dimensions can still round by a CSS pixel.
 
 ## Handoff and files
 

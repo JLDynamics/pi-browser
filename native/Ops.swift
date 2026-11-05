@@ -28,6 +28,7 @@ final class Ops {
         "pick": Ops.pick, "cancelPick": Ops.cancelPick,
         "eval": Ops.eval, "input": Ops.input, "capture": Ops.capture, "events": Ops.events,
         "viewport": Ops.viewport, "resize": Ops.resize, "dialogs": Ops.dialogs,
+        "window": Ops.windowAction, "openExternal": Ops.openExternal, "copyURL": Ops.copyURL,
         "release": Ops.release, "close": Ops.close, "hide": Ops.close, "acquire": Ops.acquire,
         "respondDialog": Ops.respondDialog, "files": Ops.files, "upload": Ops.upload, "downloads": Ops.downloads,
     ]
@@ -56,9 +57,10 @@ final class Ops {
     private final class Request {
         let id = UUID()
         let raw: [String: Any]
+        let human: Bool
         var reply: Done?
         var timer: DispatchWorkItem?
-        init(_ raw: [String: Any], _ reply: @escaping Done) { self.raw = raw; self.reply = reply }
+        init(_ raw: [String: Any], _ reply: @escaping Done, human: Bool = false) { self.raw = raw; self.reply = reply; self.human = human }
         func finish(_ result: Reply) {
             let callback = reply
             reply = nil
@@ -69,17 +71,24 @@ final class Ops {
     }
     private var pending: [Request] = []
     private var active: Request?
+    var isBusy: Bool { active != nil }
     private var controls: [UUID: Request] = [:]
 
-    func handle(_ raw: [String: Any], _ done: @escaping Done) {
+    func handle(_ raw: [String: Any], human: Bool = false, _ done: @escaping Done) {
         guard !closed else { return done(.error(PanelError(kind: "not_found", message: "page closed"))) }
         if let error = Validation.error(raw) { return done(invalid(error)) }
         let name = raw["op"] as! String
+        // Showing/hiding a card never waits for a page promise or changes ownership.
+        if name == "show", raw["url"] == nil { card.show(); return done(.ok(summary)) }
+        if name == "nav", raw["go"] as? String == "stop" { return nav(Op(raw: raw), done) }
+        if name == "window", ["act", "input", "upload"].contains(active?.raw["op"] as? String ?? "") {
+            return done(.error(PanelError(kind: "busy", message: "finish native input before changing window geometry")))
+        }
         // These controls must remain usable while a page promise or picker waits.
         if ["release", "acquire"].contains(name), active != nil {
             return done(.error(PanelError(kind: "busy", message: "finish or cancel the active operation before changing ownership")))
         }
-        if ["ping", "quit", "state", "blocks", "geometry", "events", "respondDialog", "files", "downloads", "release", "acquire"].contains(name) {
+        if ["ping", "quit", "state", "blocks", "geometry", "events", "respondDialog", "files", "downloads", "release", "acquire", "window", "openExternal", "copyURL", "hide"].contains(name) {
             return Self.table[name]!(self)(Op(raw: raw), done)
         }
         if name == "cancelPick" {
@@ -98,7 +107,7 @@ final class Ops {
             return
         }
         guard pending.count < 64 else { return done(.error(PanelError(kind: "busy", message: "operation queue is full"))) }
-        let request = Request(raw, done)
+        let request = Request(raw, done, human: human)
         let timer = DispatchWorkItem { [weak self, weak request] in
             guard let self, let request, request.reply != nil else { return }
             request.finish(.error(PanelError(kind: "timeout", message: "operation deadline exceeded; running JavaScript may still finish")))
@@ -126,7 +135,7 @@ final class Ops {
             return drain()
         }
         let name = request.raw["op"] as! String
-        if !["snapshot", "capture", "wait", "hide", "close"].contains(name), !browser.driven {
+        if !request.human, !["snapshot", "capture", "wait", "hide", "close"].contains(name), !browser.driven {
             browser.acquire(request.raw["owner"] as? String)
         }
         active = request
@@ -217,6 +226,11 @@ final class Ops {
     }
 
     func nav(_ op: Op, _ done: @escaping Done) {
+        let retry = browser.lastError == nil ? nil : browser.failedURL
+        browser.lastError = nil
+        if op.string("go") == "reload", let retry {
+            return navigate(retry, timeout: op.timeout, { done(.ok($0)) }, done)
+        }
         switch op.string("go") {
         case "back":
             guard web.canGoBack else { return done(invalid("nav: no back entry")) }

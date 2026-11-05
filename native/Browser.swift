@@ -22,8 +22,11 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     private let script: String
     private var titleObservation: NSKeyValueObservation?
     var onTitle: (String) -> Void = { _ in }
+    var onChange: () -> Void = {}
+    private var uiObservations: [NSKeyValueObservation] = []
 
     var lastError: String?
+    var failedURL: String?
     var dialogPolicy = "default"
     var owner: String?
     var driven = false
@@ -33,6 +36,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     var dialogReply: ((Bool, String?) -> Void)?
     var chooserReply: (([URL]?) -> Void)?
     var chooserMultiple = false
+    var chooserID: String?
     var preparedFiles: [URL]?
     var uploads = 0
     var humanSheet: NSWindow?
@@ -65,6 +69,13 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         if #available(macOS 13.3, *) { web.isInspectable = true }
         web.uiDelegate = self
         web.navigationDelegate = self
+        uiObservations = [
+            web.observe(\.isLoading) { [weak self] _, _ in self?.onChange() },
+            web.observe(\.estimatedProgress) { [weak self] _, _ in self?.onChange() },
+            web.observe(\.url) { [weak self] _, _ in self?.onChange() },
+            web.observe(\.canGoBack) { [weak self] _, _ in self?.onChange() },
+            web.observe(\.canGoForward) { [weak self] _, _ in self?.onChange() },
+        ]
         titleObservation = web.observe(\.title) { [weak self] web, _ in
             self?.onTitle(web.title ?? "")
             self?.note("title", ["title": web.title ?? ""])
@@ -101,6 +112,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         seq += 1
         events.append(extra.merging(["type": type, "seq": seq]) { $1 })
         if events.count > 500 { events.removeFirst(); dropped += 1 }
+        onChange()
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -136,6 +148,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         let e = error as NSError
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         lastError = e.localizedDescription
+        failedURL = (e.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString
         note("error", ["message": e.localizedDescription])
     }
 

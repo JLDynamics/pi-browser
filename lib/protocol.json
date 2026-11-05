@@ -218,6 +218,38 @@
       "timeout": "number?",
       "page": "string?",
       "owner": "string?"
+    },
+    "window": {
+      "action": "expand|restore|toggle|place|float|toolbar|dismissError",
+      "corner": "top-left|top-right|bottom-left|bottom-right?",
+      "enabled": "boolean?",
+      "page": "string?",
+      "owner": "string?",
+      "timeout": "number?",
+      "@requires": {
+        "action": {
+          "place": [
+            "corner"
+          ],
+          "float": [
+            "enabled"
+          ],
+          "toolbar": [
+            "enabled"
+          ]
+        }
+      }
+    },
+    "openExternal": {
+      "page": "string?",
+      "owner": "string?",
+      "timeout": "number?",
+      "preview": "boolean?"
+    },
+    "copyURL": {
+      "page": "string?",
+      "owner": "string?",
+      "timeout": "number?"
     }
   }
 }

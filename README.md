@@ -46,6 +46,69 @@ steal focus midway through one another's action. Page IDs contain a process
 nonce; element refs contain a random document nonce and must be treated as
 opaque. Never reuse a ref on another page or after a new document loads.
 
+## Window controls
+
+Each card has a compact header: control/attention indicator, clickable title and
+host, expand/restore, an overflow menu, and **Hide**. Drag the title to move the
+card; click it or press **⌘L** to reveal and focus the address row. The optional
+row provides Back, Forward, Reload/Stop, an HTTP/HTTPS address field, and external
+open. It is an address field, not a search-suggestion service. **Escape** cancels
+address editing, **⌘[ / ⌘]** navigate, **⌘R** reloads/stops, **⇧⌘F** toggles expansion,
+and **⌘W** hides without destroying the session.
+
+The overflow menu offers Copy URL, Open in Default Browser, navigation toolbar,
+compact/medium sizing, four corner placements, Always on Top, control handoff,
+a Pages submenu, Hide, and a separately confirmed Close Page. External opening
+also asks the local human to confirm the destination; it transfers the URL, not
+cookies/login state. Only HTTP/HTTPS pages may open externally. Agent protocol
+calls explicitly requesting `openExternal` launch directly; `preview:true`
+validates/returns the URL without launching. `copyURL` writes the current URL to
+the system clipboard.
+
+A menu-bar **pi-browser pages** icon remains available when all cards are hidden.
+It lists titles, visibility, owner/control/loading state, and Show/Hide/Close
+actions. Showing a card does not acquire control and does not queue behind page
+JavaScript. Human navigation refuses to race active work or silently take over
+an agent-controlled page: use the status/overflow control-handoff action first.
+An orange Attention indicator opens pending dialog/file-selection UI. These
+responses use the same handlers as the protocol, not a separate WebKit bypass.
+
+Loading uses a thin progress strip. Navigation failures show a dismissible banner
+with Retry, which retries the failed URL rather than the previous successful
+page. Back/forward availability follows WebKit history.
+
+Window preferences retain only normal frame, toolbar visibility, and always-on-top
+under `<state>/window-preferences/`. The legacy main card has its own preferences;
+other cards share the last-used preferences for their profile and cascade newly
+created cards to reduce overlap. Hide/show keeps the current frame. Expansion
+remembers the exact prior frame and restores it; disconnected-display frames are
+clamped to an available screen. These are corner-placement commands, not magnetic
+drag snapping. Preferences do **not** reopen URLs, create pages, or restore agent
+ownership after restart.
+
+Window sizing leaves the configured logical viewport unchanged. Conventional
+integral viewports (including the default 1280×800) use integral-sized fits to
+avoid WebKit's one-pixel rounding drift when chrome changes. Unusual fractional
+or coprime viewport dimensions remain subject to WebKit rounding.
+
+```json
+{"op":"window","page":"p1-…","owner":"agent","action":"toggle"}
+{"op":"window","page":"p1-…","owner":"agent","action":"place","corner":"top-right"}
+{"op":"window","page":"p1-…","owner":"agent","action":"float","enabled":false}
+{"op":"window","page":"p1-…","owner":"agent","action":"toolbar","enabled":true}
+{"op":"openExternal","page":"p1-…","owner":"agent","preview":true}
+{"op":"copyURL","page":"p1-…","owner":"agent"}
+```
+
+`window.action` is `expand`, `restore`, `toggle`, `place` (requires `corner`),
+`float`/`toolbar` (require `enabled`), or `dismissError`. Geometry reports expanded,
+floating, toolbar/error visibility, screen bounds, and the restore frame. These
+presentation operations remain available during pending JS, but geometry changes
+return `busy` while native input is in progress. Hide, status and page switching
+remain responsive. Both UI and CLI operations enforce the same page lifecycle
+and owner checks; explicit local-human handoff/close actions use the page's current
+owner and still honor busy checks/confirmation.
+
 ## Ownership and human handoff
 
 `create` and `acquire` may reserve a page with an `owner` string. Mutations then
@@ -147,7 +210,9 @@ native/Browser.swift       WebKit configuration, navigation, events and JS calls
 native/BrowserControl.swift dialogs, chooser, download delegate, human control
 native/Transfers.swift     upload/download/dialog operation handlers
 native/Input.swift         native input and process-wide focus lane
-native/Card.swift          floating window and scaled viewport
+native/Card.swift          window chrome, shortcuts, geometry and preferences
+native/SessionUI.swift     page/status menus and human action routing
+native/WindowOps.swift     protocol window, clipboard and external-open handlers
 native/Panel.swift         launch wiring and protocol/handler consistency check
 native/SocketServer.swift  bounded newline-delimited JSON transport
 ```
@@ -165,11 +230,16 @@ redistribution rights before publishing it.
 
 ## Tests
 
-`make test` builds and runs both suites with unique state directories and ephemeral
+`make test` builds and runs the suites with unique state directories and ephemeral
 localhost ports, leaving normal profiles/panels alone. `test.mjs` covers the core
 input, picker and transport paths. `test-sessions.mjs` covers parallel pages and
 native fills, ownership/handoff, pending dialogs, condition waits, native file
 uploads, download bytes/events, destruction during pending work, and profile
-isolation/persistence. Picker click/Escape selection is scripted; returned refs
+isolation/persistence. `test-windows.mjs` covers frame/viewport invariants, window
+preferences, navigation errors, and responsiveness during pending work.
+`tests/window-ui.swift` exercises native widget callbacks, shortcuts, menus and
+URL-scheme checks without posting OS input, writing the clipboard or launching
+external browsers. These are not screenshot/visual-layout tests.
+Picker click/Escape selection is scripted; returned refs
 are subsequently exercised with native input. Tests retain temporary state/logs
 for diagnosis. They do not establish universal website compatibility.

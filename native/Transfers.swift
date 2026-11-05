@@ -27,6 +27,7 @@ extension Ops {
             let urls = try fileURLs(op)
             guard browser.chooserMultiple || urls.count <= 1 else { return done(.error(PanelError(kind: "invalid", message: "chooser accepts one file"))) }
             browser.chooserReply = nil
+            browser.chooserID = nil
             if let sheet = browser.humanSheet { sheet.sheetParent?.endSheet(sheet) }
             browser.humanSheet = nil
             callback(urls.isEmpty ? nil : urls)

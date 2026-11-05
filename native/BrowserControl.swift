@@ -41,6 +41,7 @@ extension Browser {
         reply?(false, nil)
         let files = chooserReply
         chooserReply = nil
+        chooserID = nil
         files?(nil)
         onControl()
     }
@@ -49,7 +50,7 @@ extension Browser {
         guard !closed else { reply(false, nil); return }
         note("dialog", ["kind": kind, "message": message])
         if driven && dialogPolicy != "default" { reply(dialogPolicy == "accept", defaultText); return }
-        pendingDialog = ["kind": kind, "message": message, "defaultText": defaultText as Any? ?? NSNull()]
+        pendingDialog = ["id": UUID().uuidString, "kind": kind, "message": message, "defaultText": defaultText as Any? ?? NSNull()]
         dialogReply = reply
         onControl()
         if driven { return }
@@ -93,6 +94,7 @@ extension Browser {
             completionHandler(paths)
             return
         }
+        chooserID = UUID().uuidString
         chooserMultiple = parameters.allowsMultipleSelection
         chooserReply = completionHandler
         note("fileChooser", ["multiple": chooserMultiple])
@@ -106,6 +108,7 @@ extension Browser {
         panel.beginSheetModal(for: window) { [weak self] response in
             guard let self, self.humanSheet === panel, let callback = self.chooserReply else { return }
             self.chooserReply = nil
+            self.chooserID = nil
             self.humanSheet = nil
             callback(response == .OK ? panel.urls : nil)
             self.onControl()

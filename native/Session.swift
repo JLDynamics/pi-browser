@@ -2,16 +2,29 @@ import AppKit
 import WebKit
 
 /// Owns page lifetimes and routes requests; each page has its own operation lane.
-final class Session {
+final class Session: NSObject, NSMenuDelegate {
     static let operations: Set<String> = ["create", "blocks"]
-    private var pages: [String: Ops] = [:]
+    private(set) var pages: [String: Ops] = [:]
     private var next = 1
     private let generation = UUID().uuidString.prefix(8)
     private let script: String
 
-    init(script: String) { self.script = script }
+    private var statusItem: NSStatusItem?
 
-    func handle(_ raw: [String: Any], _ done: @escaping Done) {
+    init(script: String) {
+        self.script = script
+        super.init()
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "pi-browser pages")
+        item.button?.toolTip = "pi-browser — show hidden pages"
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+        statusItem = item
+        installApplicationMenu()
+    }
+
+    func handle(_ raw: [String: Any], human: Bool = false, _ done: @escaping Done) {
         if let message = Validation.error(raw) { return done(.error(PanelError(kind: "invalid", message: message))) }
         let name = raw["op"] as! String
         if name == "ping" { return done(.ok(["pid": ProcessInfo.processInfo.processIdentifier, "version": 2])) }
@@ -62,7 +75,7 @@ final class Session {
             page.shutdown()
             return done(.ok(["page": id, "closed": true]))
         }
-        page.handle(raw, done)
+        page.handle(raw, human: human, done)
     }
 
     private static let reads: Set<String> = ["state", "snapshot", "capture", "events", "geometry"]
@@ -72,15 +85,18 @@ final class Session {
             throw PanelError(kind: "unsupported", message: "named profiles require macOS 14 or later")
         }
         let browser = Browser(profileID: try profileID(profile), script: script)
-        let card = Card(web: browser.web, zoom: pageZoom, shown: shown)
+        let card = Card(web: browser.web, zoom: pageZoom, shown: shown,
+                        preferenceKey: id == "main" ? "main" : "page-" + profile, placementIndex: pages.count)
         let ops = Ops(card: card, browser: browser, input: Input(web: browser.web, window: card.window), pageID: id, profile: profile)
-        browser.onTitle = { [weak card, weak browser] title in
-            card?.title = "\(id) · \(browser?.controlState ?? "human") · \(title)"
+        let update: () -> Void = { [weak card, weak browser] in
+            if let browser { card?.update(browser) }
         }
-        browser.onControl = { [weak card, weak browser] in
-            card?.title = "\(id) · \(browser?.controlState ?? "human") · \(browser?.title ?? "")"
-        }
-        browser.onControl()
+        browser.onTitle = { _ in update() }
+        browser.onControl = update
+        browser.onChange = update
+        card.onAction = { [weak self, weak ops] raw in if let ops { self?.performUI(raw, page: ops) } }
+        card.onPages = { [weak self] in self?.pagesMenu() ?? NSMenu() }
+        update()
         return ops
     }
 
