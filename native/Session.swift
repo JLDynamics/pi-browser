@@ -41,9 +41,10 @@ final class Session: NSObject, NSMenuDelegate {
             let id = "p\(next)-\(generation)"
             next += 1
             do {
-                let page = try make(id, profile: raw["profile"] as? String ?? "default", shown: raw["show"] as? Bool ?? false)
+                let shown = raw["show"] as? Bool ?? true
+                let page = try make(id, profile: raw["profile"] as? String ?? "default", shown: shown)
                 pages[id] = page
-                var open: [String: Any] = ["op": "open", "page": id, "show": raw["show"] as? Bool ?? false]
+                var open: [String: Any] = ["op": "open", "page": id, "show": shown]
                 for key in ["url", "owner", "timeout"] { open[key] = raw[key] }
                 // `show` is an internal creation option, not a legacy open field.
                 page.openCreated(open) { reply in

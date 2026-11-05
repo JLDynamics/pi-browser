@@ -34,12 +34,12 @@ try {
     demo.once('error', reject);
   });
   const a = await ok({op:'create', url, owner:'agent-a', profile:'work'});
-  const b = await ok({op:'create', url, owner:'agent-b', profile:'private'});
+  const b = await ok({op:'create', url, owner:'agent-b', profile:'private', show:false});
   const A = op => ok({...op, page:a.page, owner:'agent-a'});
   const B = op => ok({...op, page:b.page, owner:'agent-b'});
   const av = fn => A({op:'eval', function:fn}).then(x => x.value);
   const bv = fn => B({op:'eval', function:fn}).then(x => x.value);
-  check(a.page !== b.page && !a.shown && !b.shown, 'create allocates distinct hidden pages');
+  check(a.page !== b.page && a.shown && !b.shown, 'create defaults to visible and honors explicit show:false');
   check((await ok({op:'blocks'})).blocks.length === 2, 'blocks lists the page registry without creating main');
   check((await call({op:'goto', page:a.page, url})).error?.kind === 'busy', 'owner is required for mutations on a leased page');
   check((await call({op:'close', page:a.page, owner:'agent-b'})).error?.kind === 'busy', 'another owner cannot close the page');

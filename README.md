@@ -12,7 +12,14 @@ bin/pibrowse.mjs --down
 make test
 ```
 
-Install as a pi skill: `ln -sfn ~/Documents/pi-browser ~/.pi/agent/skills/pi-browser`.
+Install as a Pi skill: `ln -sfn ~/Documents/pi-browser ~/.pi/agent/skills/pi-browser`.
+For OpenCode, link the same checkout:
+`ln -sfn ~/Documents/pi-browser ~/.config/opencode/skills/pi-browser`.
+Both integrations read the shared `SKILL.md` and call `bin/pibrowse.mjs`; there is
+no copied browser implementation to update. After skill changes, use OpenCode's
+`opencode reload` and verify `opencode api skill.list` includes `pi-browser` with
+the current content. OpenCode's built-in Chromium browser is a separate tool;
+when the user requests pi-browser, load this skill and use its native CLI.
 
 ## Pages and compatibility
 
@@ -23,7 +30,7 @@ Protocol version **2** is reported by `ping` and `blocks`. Legacy calls without
 For multiple pages, use **`create`**, not `open`:
 
 ```sh
-bin/pibrowse.mjs '{"op":"create","url":"https://example.com","profile":"work","owner":"researcher","show":false}'
+bin/pibrowse.mjs '{"op":"create","url":"https://example.com","profile":"work","owner":"researcher","show":true}'
 # Returns {ok:{page:"p1-…",block:"p1-…",profile:"work",…}}
 bin/pibrowse.mjs '{"op":"blocks"}'
 bin/pibrowse.mjs '{"op":"snapshot","page":"p1-…","format":"text"}'
@@ -36,8 +43,10 @@ bin/pibrowse.mjs '{"op":"close","page":"p1-…","owner":"researcher"}'
 Use the actual returned page ID; the ellipsis above is illustrative. Explicit
 `close` destroys the page, resolves pending replies with `not_found`, and never
 resurrects its ID. `hide` preserves the page. At most 16 pages exist per process.
-`create` defaults to hidden; snapshot/eval work without showing it. Native input
-and `pick` need a visible, focused window and may show it. Popups still navigate
+`create` defaults to visible (`show:true`) across CLI/skill integrations and the
+DeepSeek wrapper. Pass `show:false` explicitly for background work; snapshot/eval
+work without showing it. Native input and `pick` need a visible, focused window
+and may show it. Popups still navigate
 the originating page rather than allocating another page.
 
 Each page has a separate operation queue. Native input additionally shares a

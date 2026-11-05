@@ -1,6 +1,6 @@
 ---
 name: pi-browser
-description: Drive native WKWebView pages from pi - open isolated browser sessions, read DOM accessibility snapshots with stable refs, click/fill/press, upload/download, and hand control to the human. Use for live pages, logged-in sessions, JS-rendered content, and forms.
+description: Drive native WKWebView pages from agents - open isolated browser sessions, read DOM accessibility snapshots with stable refs, click/fill/press, upload/download, and hand control to the human. Use for live pages, logged-in sessions, JS-rendered content, and forms.
 ---
 
 # pi-browser
@@ -13,15 +13,22 @@ Native macOS browser cards controlled by JSON operations. CLI:
 ## Start a task
 
 ```sh
-pibrowse '{"op":"create","url":"https://example.com","owner":"my-task","profile":"work","show":false}'
+PIBROWSE="$HOME/Documents/pi-browser/bin/pibrowse.mjs"
+"$PIBROWSE" '{"op":"create","url":"https://example.com","owner":"my-task","profile":"work","show":true}'
 # Save the returned page ID; substitute it for PAGE below.
-pibrowse '{"op":"snapshot","page":"PAGE","format":"text","nodes":60}'
-pibrowse '{"op":"act","page":"PAGE","owner":"my-task","action":"click","ref":"RETURNED_REF"}'
-pibrowse '{"op":"close","page":"PAGE","owner":"my-task"}'
+"$PIBROWSE" '{"op":"snapshot","page":"PAGE","format":"text","nodes":60}'
+"$PIBROWSE" '{"op":"act","page":"PAGE","owner":"my-task","action":"click","ref":"RETURNED_REF"}'
+"$PIBROWSE" '{"op":"close","page":"PAGE","owner":"my-task"}'
 ```
 
-- **Create a page for your task.** `create` allocates a distinct page, hidden by
-  default. Up to 16 pages exist. Include `page` on subsequent calls and your
+Pi and OpenCode load this shared skill and use the same CLI/native implementation.
+Use the absolute CLI path above; a `pibrowse` command on PATH is not required.
+OpenCode's built-in Chromium `browser` tools are separate: when asked for
+pi-browser, use this skill's CLI rather than silently substituting that browser.
+
+- **Create a page for your task.** `create` allocates a distinct page, visible by
+  default (`show:true`). Use `show:false` only for explicitly requested background
+  work. Up to 16 pages exist. Include `page` on subsequent calls and your
   `owner` on mutations/waits/control responses. IDs are opaque and process-scoped.
 - `blocks` lists every page. Page queues are independent; native input shares a
   focus lane. Snapshot/eval can work hidden; native input and picking may show
