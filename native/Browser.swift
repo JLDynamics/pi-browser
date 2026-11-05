@@ -14,7 +14,7 @@ struct PanelError: Error {
 /// The web view and what happens in it: profile, injected script, navigation,
 /// dialogs and the event log. Page state (url, title, loading) is read from the
 /// web view itself, never cached.
-final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
+final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     /// The injected script's own content world: the page cannot see or clobber it.
     private static let world = WKContentWorld.world(name: "pi")
 
@@ -26,6 +26,21 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     var lastError: String?
     var dialogPolicy = "default"
     var owner: String?
+    var driven = false
+    var closed = false
+    var onControl: () -> Void = {}
+    var pendingDialog: [String: Any]?
+    var dialogReply: ((Bool, String?) -> Void)?
+    var chooserReply: (([URL]?) -> Void)?
+    var chooserMultiple = false
+    var preparedFiles: [URL]?
+    var uploads = 0
+    var humanSheet: NSWindow?
+    var downloadDirectory: URL?
+    var downloadRecords: [String: [String: Any]] = [:]
+    var downloadIDs: [ObjectIdentifier: String] = [:]
+    var liveDownloads: [ObjectIdentifier: WKDownload] = [:]
+    var controlState: String { driven ? (pendingDialog != nil || chooserReply != nil ? "awaiting-human" : "agent") : "human" }
     private(set) var events: [[String: Any]] = []
     private(set) var seq = 0
     private(set) var dropped = 0
@@ -90,6 +105,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         lastError = nil
+        dismissPending()
         note("url", ["url": url])
     }
 
@@ -132,7 +148,13 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
                               "mime": http.mimeType ?? "", "headers": headers,
                               "main": navigationResponse.isForMainFrame])
         }
-        decisionHandler(.allow)
+        if navigationResponse.canShowMIMEType { decisionHandler(.allow) }
+        else { decisionHandler(downloadDirectory == nil ? .cancel : .download) }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        decisionHandler(navigationAction.shouldPerformDownload ? (downloadDirectory == nil ? .cancel : .download) : .allow)
     }
 
     /// `target=_blank` and `window.open` load in this panel: one panel, one page.
@@ -146,21 +168,20 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
-        note("dialog", ["kind": "alert", "message": message])
-        completionHandler()
+        presentDialog(kind: "alert", message: message, defaultText: nil) { _, _ in completionHandler() }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
-        note("dialog", ["kind": "confirm", "message": message])
-        completionHandler(dialogPolicy != "dismiss")
+        presentDialog(kind: "confirm", message: message, defaultText: nil) { accept, _ in completionHandler(accept) }
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
                  defaultText: String?, initiatedByFrame frame: WKFrameInfo,
                  completionHandler: @escaping (String?) -> Void) {
-        note("dialog", ["kind": "prompt", "message": prompt])
-        completionHandler(dialogPolicy == "dismiss" ? nil : (defaultText ?? ""))
+        presentDialog(kind: "prompt", message: prompt, defaultText: defaultText) { accept, text in
+            completionHandler(accept ? (text ?? defaultText ?? "") : nil)
+        }
     }
 
     // ------------------------------------------------------------ javascript
@@ -169,7 +190,9 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// run on the initial empty document, so the script is evaluated first; its
     /// once-only guard makes that free.
     func callPage(_ op: [String: Any], _ done: @escaping (Result<[String: Any], PanelError>) -> Void) {
+        guard !closed else { return done(.failure(PanelError(kind: "not_found", message: "page closed"))) }
         web.evaluateJavaScript(script, in: nil, in: Self.world) { _ in
+            guard !self.closed else { return done(.failure(PanelError(kind: "not_found", message: "page closed"))) }
             self.web.callAsyncJavaScript("return __pi(op);", arguments: ["op": op], in: nil, in: Self.world) { result in
                 switch result {
                 case .failure(let e): done(.failure(PanelError(kind: "failed", message: Self.message(e))))
@@ -190,6 +213,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// Run agent JS in the page's own world. A function is called and a promise
     /// awaited; source that is not an expression (statements) runs as-is.
     func eval(_ source: String, _ done: @escaping (Result<Any, PanelError>) -> Void) {
+        guard !closed else { return done(.failure(PanelError(kind: "not_found", message: "page closed"))) }
         let body = "const v = (\n\(source)\n);\nreturn typeof v === \"function\" ? await v() : await v;"
         web.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) { result in
             switch result {

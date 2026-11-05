@@ -36,7 +36,7 @@ final class Card: NSObject, NSWindowDelegate {
         set { titleLabel.stringValue = newValue.isEmpty ? "pi-browser" : newValue }
     }
 
-    init(web: WKWebView, zoom: Double) {
+    init(web: WKWebView, zoom: Double, shown: Bool = true) {
         self.web = web
         self.zoom = zoom
         super.init()
@@ -54,7 +54,7 @@ final class Card: NSObject, NSWindowDelegate {
         window.minSize = NSSize(width: 240, height: 160)
         window.delegate = self
         buildViews(size)
-        window.makeKeyAndOrderFront(nil)
+        if shown { window.makeKeyAndOrderFront(nil) }
         fit()
     }
 

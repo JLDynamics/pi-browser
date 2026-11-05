@@ -165,6 +165,18 @@ const PAGE = `<!doctype html>
 </script></body></html>`;
 
 const server = http.createServer((req, res) => {
+  if (req.url === "/slow-download") {
+    res.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="slow.bin"', "content-length": 1024 * 100 });
+    let chunks = 0;
+    const timer = setInterval(() => { res.write(Buffer.alloc(1024)); if (++chunks === 100) { clearInterval(timer); res.end(); } }, 100);
+    res.on("close", () => clearInterval(timer));
+    return;
+  }
+  if (req.url === "/download") {
+    const content = "pi-browser download fixture\n";
+    res.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": 'attachment; filename="fixture.txt"', "content-length": Buffer.byteLength(content) }).end(content);
+    return;
+  }
   if (req.url === "/favicon.ico") {
     res.writeHead(204).end();
     return;
@@ -175,5 +187,5 @@ const server = http.createServer((req, res) => {
 
 const PORT = Number(process.env.DEMO_PORT || 8787);
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`demo site: http://127.0.0.1:${PORT}`);
+  console.log(`demo site: http://127.0.0.1:${server.address().port}`);
 });

@@ -73,6 +73,7 @@ final class Input {
         }
     }
 
+    var enabled = true
     private let web: WKWebView
     private let window: NSWindow
 
@@ -84,11 +85,35 @@ final class Input {
     /// Run `work` once the window is key and the web view first responder. A
     /// person's click establishes both; a synthesised event does not, events
     /// sent without them are dropped silently, and key status lands a turn later.
-    func withFocus(_ work: @escaping () -> Void) {
-        var changed = false
-        if !window.isKeyWindow { window.makeKeyAndOrderFront(nil); changed = true }
-        if window.firstResponder !== web { window.makeFirstResponder(web); changed = true }
-        if changed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work) } else { work() }
+    private static var focusQueue: [() -> Void] = []
+    private static var focusBusy = false
+
+    /// Input focus is process-global even though page operation lanes are independent.
+    /// Hold this lane through delayed text insertion and action settling too.
+    func withFocus(_ work: @escaping (@escaping () -> Void) -> Void) {
+        Self.focusQueue.append {
+            guard self.enabled else { Self.focusBusy = false; Self.drainFocus(); return }
+            var changed = false
+            if !self.window.isKeyWindow { self.window.makeKeyAndOrderFront(nil); changed = true }
+            if self.window.firstResponder !== self.web { self.window.makeFirstResponder(self.web); changed = true }
+            var finished = false
+            let release = {
+                guard !finished else { return }
+                finished = true
+                Self.focusBusy = false
+                Self.drainFocus()
+            }
+            let run = { work(release) }
+            if changed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: run) } else { run() }
+        }
+        Self.drainFocus()
+    }
+
+    private static func drainFocus() {
+        guard !focusBusy, !focusQueue.isEmpty else { return }
+        focusBusy = true
+        let work = focusQueue.removeFirst()
+        work()
     }
 
     /// CSS point → window point. WKWebView is flipped like CSS, so the view point

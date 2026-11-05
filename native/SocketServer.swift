@@ -23,11 +23,16 @@ final class SocketServer {
             die("cannot listen on \(path): \(String(cString: strerror(errno)))")
         }
         chmod(path, 0o600)
+        signal(SIGPIPE, SIG_IGN)
         let clients = DispatchQueue(label: "pi.socket.clients", attributes: .concurrent)
+        let slots = DispatchSemaphore(value: 32)
         Thread.detachNewThread {
             while true {
                 let client = accept(fd, nil, nil)
-                if client >= 0 { clients.async { self.serve(client) } }
+                if client >= 0 {
+                    guard slots.wait(timeout: .now()) == .success else { close(client); continue }
+                    clients.async { defer { slots.signal() }; self.serve(client) }
+                }
             }
         }
         return true
@@ -54,12 +59,20 @@ final class SocketServer {
 
     private func serve(_ client: Int32) {
         defer { close(client) }
+        // A client that never finishes a line must not pin a worker forever.
+        var idle = timeval(tv_sec: 130, tv_usec: 0)
+        setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &idle, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &idle, socklen_t(MemoryLayout<timeval>.size))
         var buffer = Data()
         var chunk = [UInt8](repeating: 0, count: 65536)
         while true {
             let n = read(client, &chunk, chunk.count)
             if n <= 0 { return }
             buffer.append(contentsOf: chunk[0..<n])
+            if buffer.count > 1_048_576 {
+                write(client, encode(Reply.error(PanelError(kind: "invalid", message: "request exceeds 1 MiB")).body))
+                return
+            }
             while let nl = buffer.firstIndex(of: 0x0A) {
                 let line = buffer[buffer.startIndex..<nl]
                 buffer.removeSubrange(buffer.startIndex...nl)

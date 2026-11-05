@@ -6,6 +6,7 @@ native/panel: $(SOURCES)
 
 test: native/panel
 	node test.mjs
+	node test-sessions.mjs
 
 clean:
 	rm -f native/panel

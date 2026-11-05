@@ -1,34 +1,223 @@
 {
+  "version": 2,
   "ops": {
-    "open":     { "url": "string?", "owner": "string?", "timeout": "number?" },
-    "show":     { "url": "string?", "timeout": "number?" },
-    "goto":     { "url": "string", "timeout": "number?" },
-    "nav":      { "go": "back|forward|reload|stop", "timeout": "number?" },
-    "wait":     { "timeout": "number?" },
-    "state":    {},
-    "blocks":   {},
-    "snapshot": { "root": "string?", "depth": "number?", "nodes": "number?", "mode": "string?", "format": "text|tree?" },
+    "open": {
+      "url": "string?",
+      "owner": "string?",
+      "timeout": "number?",
+      "page": "string?"
+    },
+    "show": {
+      "url": "string?",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "goto": {
+      "url": "string",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "nav": {
+      "go": "back|forward|reload|stop",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "wait": {
+      "timeout": "number?",
+      "selector": "string?",
+      "state": "present|visible|hidden|absent?",
+      "url": "string?",
+      "text": "string?",
+      "predicate": "string?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "state": {
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "blocks": {
+      "timeout": "number?"
+    },
+    "snapshot": {
+      "root": "string?",
+      "depth": "number?",
+      "nodes": "number?",
+      "mode": "string?",
+      "format": "text|tree?",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
     "act": {
       "action": "click|dblclick|hover|fill|press|select|check|uncheck|scroll",
-      "ref": "string?", "text": "string?", "keys": "keys?", "dx": "number?", "dy": "number?",
-      "@requires": { "action": {
-        "click": ["ref"], "dblclick": ["ref"], "hover": ["ref"], "fill": ["ref", "text"],
-        "press": ["ref", "keys"], "select": ["ref", "text"], "check": ["ref"], "uncheck": ["ref"],
-        "scroll": []
-      } }
+      "ref": "string?",
+      "text": "string?",
+      "keys": "keys?",
+      "dx": "number?",
+      "dy": "number?",
+      "@requires": {
+        "action": {
+          "click": [
+            "ref"
+          ],
+          "dblclick": [
+            "ref"
+          ],
+          "hover": [
+            "ref"
+          ],
+          "fill": [
+            "ref",
+            "text"
+          ],
+          "press": [
+            "ref",
+            "keys"
+          ],
+          "select": [
+            "ref",
+            "text"
+          ],
+          "check": [
+            "ref"
+          ],
+          "uncheck": [
+            "ref"
+          ],
+          "scroll": []
+        }
+      },
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
     },
-    "eval":     { "function": "string" },
-    "input":    { "events": "events" },
-    "capture":  { "format": "png|jpeg?" },
-    "events":   { "from": "number?" },
-    "viewport": { "width": "number", "height": "number" },
-    "resize":   { "size": "card|medium|full" },
-    "dialogs":  { "policy": "accept|dismiss|default" },
-    "release":  {},
-    "close":    {},
-    "geometry": {},
-    "ping":     {},
-    "quit":     {},
-    "up":       { "url": "string?", "size": "card|medium|full?", "@cli": true }
+    "eval": {
+      "function": "string",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "input": {
+      "events": "events",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "capture": {
+      "format": "png|jpeg?",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "events": {
+      "from": "number?",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "viewport": {
+      "width": "number",
+      "height": "number",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "resize": {
+      "size": "card|medium|full",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "dialogs": {
+      "policy": "accept|dismiss|default",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "release": {
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "close": {
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "geometry": {
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "ping": {
+      "timeout": "number?"
+    },
+    "quit": {
+      "timeout": "number?"
+    },
+    "up": {
+      "url": "string?",
+      "size": "card|medium|full?",
+      "@cli": true
+    },
+    "pick": {
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "cancelPick": {
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "create": {
+      "url": "string?",
+      "show": "boolean?",
+      "profile": "string?",
+      "owner": "string?",
+      "timeout": "number?"
+    },
+    "hide": {
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "acquire": {
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "respondDialog": {
+      "accept": "boolean",
+      "text": "string?",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "files": {
+      "paths": "strings",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "upload": {
+      "ref": "string",
+      "paths": "strings",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    },
+    "downloads": {
+      "enabled": "boolean?",
+      "directory": "string?",
+      "timeout": "number?",
+      "page": "string?",
+      "owner": "string?"
+    }
   }
 }

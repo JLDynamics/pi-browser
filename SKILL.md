@@ -1,78 +1,125 @@
 ---
 name: pi-browser
-description: Drive a native WKWebView panel from pi - open pages, read an accessibility-tree snapshot with stable refs, then click/fill/press. Use when a task needs a live page, a logged-in session, JS-rendered content, or form filling, instead of curl or a headless test runner.
+description: Drive native WKWebView pages from pi - open isolated browser sessions, read DOM accessibility snapshots with stable refs, click/fill/press, upload/download, and hand control to the human. Use for live pages, logged-in sessions, JS-rendered content, and forms.
 ---
 
 # pi-browser
 
-A browser this agent owns: a native `WKWebView` in a small always-on-top card,
-driven with one JSON op per CLI call. The human watches the same page you drive.
+Native macOS browser cards controlled by JSON operations. CLI:
+`~/Documents/pi-browser/bin/pibrowse.mjs`. Every op answers `{"ok":…}` or
+`{"error":{"kind","message"}}`; errors exit 1. Kinds include `invalid`,
+`not_found`, `failed`, `timeout`, `busy`, and `unsupported`.
 
-CLI: `~/Documents/pi-browser/bin/pibrowse.mjs` (add `~/Documents/pi-browser/bin`
-to `PATH` to type `pibrowse`). Every op answers `{"ok": …}` or
-`{"error": {"kind", "message"}}` with exit 1. Kinds: `invalid` (a bad op, caught
-before it reaches the page), `not_found` (a stale or hidden ref), `failed`.
-
-## The loop
+## Start a task
 
 ```sh
-pibrowse --up --url https://example.com       # answers once the page has loaded
-pibrowse '{"op":"snapshot","format":"text","nodes":40}'
-pibrowse '{"op":"act","action":"click","ref":"e3"}'
-pibrowse --down                               # quit the panel when done
+pibrowse '{"op":"create","url":"https://example.com","owner":"my-task","profile":"work","show":false}'
+# Save the returned page ID; substitute it for PAGE below.
+pibrowse '{"op":"snapshot","page":"PAGE","format":"text","nodes":60}'
+pibrowse '{"op":"act","page":"PAGE","owner":"my-task","action":"click","ref":"RETURNED_REF"}'
+pibrowse '{"op":"close","page":"PAGE","owner":"my-task"}'
 ```
 
-Any op starts the panel if it is not running, so `--up` is optional.
+- **Create a page for your task.** `create` allocates a distinct page, hidden by
+  default. Up to 16 pages exist. Include `page` on subsequent calls and your
+  `owner` on mutations/waits/control responses. IDs are opaque and process-scoped.
+- `blocks` lists every page. Page queues are independent; native input shares a
+  focus lane. Snapshot/eval can work hidden; native input and picking may show
+  the page. Another task's ownership must not be bypassed.
+- For old single-page workflows, `--up --url URL` and calls without `page` use
+  `main`. `open` reuses that page. `close` without `page` only hides it; explicit
+  `close` destroys its page. `hide` always preserves it. `--down` quits **all**
+  pages: do not use it to clean up your one task when other tasks are active.
+- Profiles persist. Same profile name in the same state dir shares logins;
+  different names isolate storage. Default is `default`; named profiles require
+  macOS 14+. Never use a personal browser profile.
 
-## Ops
+## Operations
 
-The full table, with field types, is `lib/protocol.json`.
+Full field types: `lib/protocol.json`. Every native op accepts `timeout` in seconds
+(0.05–120, default 20). Page operations accept `page?`, `owner?` unless global.
 
-| op | fields | answer |
-|---|---|---|
-| `open` | `url?`, `owner?` | `{block, url, visible}` |
-| `goto` | `url`, `timeout?` (s, default 20) | `{}` (`{timeout:true}` if it never settled) |
-| `nav` | `go`: back, forward, reload, stop | `{}` |
-| `state` | | `{url,title,loading,progress,back,forward,width,height,shown,focused,error}` |
-| `snapshot` | `root?`, `depth?`, `nodes?` (400, max 3000), `mode?`, `format?` text, tree | `{url,title,more,frames,text\|tree}` |
-| `act` | `action`, `ref`, plus `text` / `keys` / `dx`,`dy` | `{done,url,title}` |
-| `eval` | `function`: a function, an expression or statements | `{value}` |
-| `input` | `events`: `[{type: mouse\|wheel\|key\|text, …}]` | `{}` |
-| `capture` | `format?` png, jpeg | `{data (base64), mime, width, height}` |
-| `events` | `from?` | `{events, next, dropped}` (navigation, responses, dialogs) |
-| `viewport` | `width`, `height` | `{}` (the page's own size, default 1280×800) |
-| `resize` | `size`: card, medium, full | `{size, width, height}` (the card on screen) |
-| `show` / `close` | `url?` / | puts the card on screen / hides it (the panel keeps running) |
-| `dialogs` | `policy`: accept, dismiss, default | `{}`; `release` resets it |
-| `blocks`, `geometry` | | the one page `main`; layout and focus, for debugging |
+| op | fields / behavior |
+|---|---|
+| `create` | `url?`, `show?`, `profile?`, `owner?`; returns page metadata |
+| `blocks` | global registry; returns `version:2` and `blocks` |
+| `open`, `show` | `url?`; reuse/show the target page |
+| `hide` | hide, keep alive |
+| `close` | explicit page: destroy; omitted page: legacy hide |
+| `goto` | `url`; waits for WebKit loading |
+| `nav` | `go`: back, forward, reload, stop |
+| `wait` | `selector?`, `state?`, `url?`, `text?`, `predicate?`; see below |
+| `state` | URL/title/loading, dimensions, shown/focused, owner/profile/control, pending dialog/chooser |
+| `snapshot` | `root?` ref or CSS, `depth?`, `nodes?` (400, max 3000), `mode?`, `format?` text/tree |
+| `act` | `action`, `ref?`, plus `text`, `keys`, `dx`, `dy` as needed |
+| `eval` | `function`: JS function, expression or statements; promises awaited |
+| `input` | `events`: mouse/wheel/key/text objects; max 1000 |
+| `capture` | `format?` png/jpeg; base64 data and dimensions |
+| `events` | `from?`; navigation, responses, dialogs, control, download events |
+| `viewport` | `width`, `height`, each 80–4096 CSS pixels |
+| `resize` | `size`: card, medium, full (window size, not page size) |
+| `pick` | hover highlight; click selects without activating; Escape cancels |
+| `cancelPick` | cancel a pending picker; idempotent |
+| `acquire` | `owner?`; reserve and drive an idle page |
+| `release` | restore human control, clear owner/policies; busy if work is active |
+| `dialogs` | `policy`: default (hold for response), accept, dismiss |
+| `respondDialog` | `accept`, `text?`; resolve pending alert/confirm/prompt |
+| `upload` | `ref`, `paths`: absolute readable regular files; click and supply chooser |
+| `files` | `paths`: answer pending chooser; empty list cancels |
+| `downloads` | list records, or set `enabled?`, absolute `directory?` |
+| `geometry`, `ping` | debugging; ping reports pid/version |
+| `quit` | global process shutdown; closes every page |
 
-`act` actions: `click`, `dblclick`, `hover`, `fill` (`text`), `press` (`keys`),
-`select` (`text` = option value), `check`, `uncheck`, `scroll` (`dy`, `dx`; no
-`ref` scrolls the page).
+## Rules for acting
 
-## Rules
+- **Snapshot first; never guess a ref.** Refs are opaque, page/document-scoped,
+  and must not be reused after a new document loads. Unambiguous re-rendered
+  controls can be recovered by fingerprint; ambiguous matches fail.
+- `act` actions: `click`, `dblclick`, `hover`, `fill` (`text`), `press` (`keys`),
+  `select` (`text` = option value), `check`, `uncheck`, `scroll` (`dx`, `dy`).
+  No-ref scroll targets the page; ref scroll targets that element.
+- Native clicks/text behave like real input. `fill` replaces existing contents.
+  `press` accepts a chord or list: `"Enter"`, `"Meta+a"`, `["Backspace","x"]`.
+- `pick` returns `{picked:{ref,selector,tag,role,name,text,value?,box},url,title}`
+  or `{cancelled:true,url,title}`. Ask the human to select an element when needed.
+  Use its ref, not its descriptive selector. Other page work queues behind pick;
+  cancel it before trying another action on the same page.
+- `wait` conditions are ANDed and polled: selector state is present/visible/hidden/
+  absent; URL is exact; text is a substring of the selected element or body.
+  Predicate is a JS function/expression with promises awaited. Without conditions,
+  wait only watches loading, not SPA/network readiness. `state` requires selector.
 
-- **Snapshot before acting.** Never guess a ref. Refs stay valid until
-  navigation; a ref whose node the page re-rendered is found again by what it
-  was. A ref with no visible bounds answers `not_found`.
-- **Clicks are real AppKit events** at the element's centre, so `isTrusted` is
-  true and pages that check it work.
-- **`fill` replaces the field's value** the way a person would: click, select
-  all, one text insertion. `input`/`beforeinput` fire; `.value` is not assigned.
-- **`press` takes a chord or a list:** `"Enter"`, `"Meta+a"`, `["Backspace","x"]`.
-  Names follow Playwright (Escape, ArrowLeft, Tab, F1). An unknown key is an
-  error. After `Enter`, the reply waits briefly for the navigation it caused.
-- **Batch calls in one shell command** with `;` and `echo '--- step'` markers.
-  The panel stays up, so each call is cheap.
-- **Don't report what you didn't read.**
-- The profile persists, so logins survive a restart. Never point it at a
-  personal browser profile.
+## Handoff and files
 
-## Traps
+`state.control` is `agent`, `awaiting-human`, or `human`; the title bar also shows
+it. Driven default-policy dialogs wait for `respondDialog`, which can run while
+an eval is blocked. File choosers expose `state.fileChooser` and accept `files`.
+Do not approve a confirm or upload personal files without task authorization.
 
-- `eval` runs in the page's own world and awaits promises. A value that is not
-  JSON (a DOM node, a Date) answers `failed`; return plain data.
-- `snapshot` never changes the dialog policy. Alerts are accepted and confirms
-  answered per `dialogs`; check `events` for what was shown.
-- `state/panel.log` holds the panel's stderr. After editing `native/*.swift`,
-  run `make` and `pibrowse --down` so the next op starts the new build.
+For human handoff, finish pending work, then `release`. It shows the page, clears
+ownership, restores native human dialog handling, resets policy, and disables/
+cancels automatic downloads. `acquire` resumes driving. Ordinary mutations can
+also drive an unowned human page; snapshots do not. Ownership is a coordination
+mechanism, not a security boundary or protection against the local user.
+
+Downloads are off by default. Enable only when needed, with an absolute directory
+(or default `<state>/downloads`). Files use unique prefixes, never overwrite an
+existing file, and emit completion/failure events. Poll `downloads` for final
+status/path before reading a file. Upload via `upload` or answer a pending chooser
+with `files`; lists max out at 100 paths. Downloads are not resumable.
+
+## Failure recovery
+
+Operations on one page run in order. Deadlines include queue time; expired queued
+work never executes. Arbitrary JS may still finish after a timeout, so its lane
+stays occupied until its callback completes. Native controls, dialog/file
+responses, picker cancellation and other pages stay available. If a promise never
+resolves, explicitly close that page rather than quitting everybody's session.
+Handoff refuses to race active work; cancel/resolve it or destroy the page.
+
+Socket requests are limited to 1 MiB. `eval` must return JSON-serialisable values;
+DOM nodes are not valid responses. Snapshot traverses open shadow roots but does
+not enter iframe documents or closed shadow roots. Popups reuse the same page.
+
+After source changes: `make`; restart the relevant panel to load the binary.
+`PIBROWSE_STATE` selects the state directory; normal logs are `state/panel.log`.
