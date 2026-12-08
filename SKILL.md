@@ -61,7 +61,7 @@ Full field types: `lib/protocol.json`. Every native op accepts `timeout` in seco
 | `act` | `action`, `ref?`, plus `text`, `keys`, `dx`, `dy` as needed |
 | `eval` | `function`: JS function, expression or statements; promises awaited |
 | `input` | `events`: mouse/wheel/key/text objects; max 1000 |
-| `capture` | `format?` png/jpeg; base64 data and dimensions |
+| `capture` | `format?` png/jpeg; base64 data and dimensions. Pass `--out FILE` to save the image and get its path instead |
 | `events` | `from?`; navigation, responses, dialogs, control, download events |
 | `viewport` | `width`, `height`, each 80–4096 CSS pixels |
 | `resize` | `size`: card, medium, full (window size, not page size) |
