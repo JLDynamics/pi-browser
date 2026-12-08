@@ -45,8 +45,8 @@ Use the actual returned page ID; the ellipsis above is illustrative. Explicit
 resurrects its ID. `hide` preserves the page. At most 16 pages exist per process.
 `create` defaults to visible (`show:true`) across CLI/skill integrations and the
 DeepSeek wrapper. Pass `show:false` explicitly for background work; snapshot/eval
-work without showing it. Native input and `pick` need a visible, focused window
-and may show it. Popups still navigate
+work without showing it. Native input and `pick` need a visible window and may
+show it; agent input never takes the user's keyboard focus. Popups still navigate
 the originating page rather than allocating another page.
 
 Each page has a separate operation queue. Native input additionally shares a

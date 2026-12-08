@@ -82,9 +82,9 @@ final class Input {
         self.window = window
     }
 
-    /// Run `work` once the window is key and the web view first responder. A
-    /// person's click establishes both; a synthesised event does not, events
-    /// sent without them are dropped silently, and key status lands a turn later.
+    /// Run `work` once the window is on screen and the web view first responder.
+    /// A synthesised event sent without both is dropped silently, and the change
+    /// lands a turn later. The window is never made key, so the user keeps typing.
     private static var focusQueue: [() -> Void] = []
     private static var focusBusy = false
 
