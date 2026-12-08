@@ -3,7 +3,9 @@ import WebKit
 
 final class PanelWindow: NSPanel {
     var shortcut: ((NSEvent) -> Bool)?
-    override var canBecomeKey: Bool { true }
+    /// Set while agent input runs: a synthetic click must not take the user's keyboard.
+    var agentInput = false
+    override var canBecomeKey: Bool { !agentInput }
     override var canBecomeMain: Bool { true }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if shortcut?(event) == true { return true }
@@ -109,7 +111,7 @@ final class Card: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         window.shortcut = { [weak self] event in self?.shortcut(event) ?? false }
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.screensChanged() }
         layout()
-        if shown { window.makeKeyAndOrderFront(nil) }
+        if shown { window.orderFrontRegardless() }
     }
 
     deinit { if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) } }
@@ -318,7 +320,7 @@ final class Card: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         layout(); if !changingFrame { save() }
     }
     func windowDidMove(_ notification: Notification) { if !changingFrame { save() } }
-    func show() { window.setFrame(clamp(window.frame), display: false); window.orderFrontRegardless(); window.makeKeyAndOrderFront(nil) }
+    func show() { window.setFrame(clamp(window.frame), display: false); window.orderFrontRegardless() }
     @objc func hide() { save(); window.orderOut(nil) }
 
     private func send(_ op: String, _ fields: [String: Any] = [:]) { var value = fields; value["op"] = op; onAction(value) }

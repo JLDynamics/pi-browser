@@ -75,9 +75,9 @@ final class Input {
 
     var enabled = true
     private let web: WKWebView
-    private let window: NSWindow
+    private let window: PanelWindow
 
-    init(web: WKWebView, window: NSWindow) {
+    init(web: WKWebView, window: PanelWindow) {
         self.web = web
         self.window = window
     }
@@ -94,12 +94,17 @@ final class Input {
         Self.focusQueue.append {
             guard self.enabled else { Self.focusBusy = false; Self.drainFocus(); return }
             var changed = false
-            if !self.window.isKeyWindow { self.window.makeKeyAndOrderFront(nil); changed = true }
+            // The panel is non-activating, so making it key would take the user's
+            // keyboard from whatever app they are typing in. WebKit drops edits in
+            // a window that is off screen, so show it, but leave key status alone.
+            if !self.window.isVisible { self.window.orderFrontRegardless(); changed = true }
             if self.window.firstResponder !== self.web { self.window.makeFirstResponder(self.web); changed = true }
+            self.window.agentInput = true
             var finished = false
             let release = {
                 guard !finished else { return }
                 finished = true
+                self.window.agentInput = false
                 Self.focusBusy = false
                 Self.drainFocus()
             }
